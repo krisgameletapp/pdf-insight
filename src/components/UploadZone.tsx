@@ -1,0 +1,69 @@
+import { useId, useRef, useState, type DragEvent } from 'react';
+
+interface Props {
+  onFile: (file: File) => void;
+}
+
+export function UploadZone({ onFile }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+  const [dragging, setDragging] = useState(false);
+
+  const handleDrop = (e: DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) onFile(file);
+  };
+
+  return (
+    <section className="upload" aria-labelledby={`${hintId}-title`}>
+      <div
+        className={`dropzone${dragging ? ' dropzone--active' : ''}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={handleDrop}
+      >
+        <svg className="dropzone__icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3" />
+        </svg>
+        <h2 id={`${hintId}-title`} className="dropzone__title">
+          Przeciągnij plik PDF tutaj
+        </h2>
+        <p className="dropzone__or">lub</p>
+        <button
+          type="button"
+          className="btn btn--primary"
+          onClick={() => inputRef.current?.click()}
+        >
+          Wybierz plik z dysku
+        </button>
+        <p id={hintId} className="dropzone__hint">
+          Tylko PDF z warstwą tekstową, maks. 10&nbsp;MB
+        </p>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          className="visually-hidden"
+          tabIndex={-1}
+          aria-describedby={hintId}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) onFile(file);
+          }}
+        />
+      </div>
+      <p className="notice" role="note">
+        <strong>Prywatność:</strong> tekst z pliku jest odczytywany w przeglądarce i wysyłany do
+        modelu AI (Google Gemini) przez nasz serwer w celu analizy. Nie przechowujemy dokumentów.
+        Nie wgrywaj plików zawierających dane poufne.
+      </p>
+    </section>
+  );
+}
