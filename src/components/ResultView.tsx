@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { jsonFileName } from '../lib/file';
 import { downloadJson, formatAmount, formatDate, formatLanguage, TYPE_LABELS } from '../lib/format';
-import type { AnalysisResult } from '../lib/schema';
+import { splitDates, type AnalysisResult, type DateEntry } from '../lib/schema';
 import { JsonPreview } from './JsonPreview';
 
 interface Props {
@@ -15,6 +15,7 @@ export function ResultView({ result, onNew }: Props) {
   const [tab, setTab] = useState<Tab>('view');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { document: doc } = result;
+  const { key: keyDates, reference: referenceDates } = splitDates(result.dates);
 
   useEffect(() => {
     headingRef.current?.focus();
@@ -114,7 +115,15 @@ export function ResultView({ result, onNew }: Props) {
             </ul>
           </Card>
 
-          <Card title="Kwoty">
+          <Card title="Kluczowe daty">
+            <DateList dates={keyDates} empty="Brak terminów i kluczowych dat" />
+          </Card>
+
+          <Card title="Inne daty (odwołania)">
+            <DateList dates={referenceDates} empty="Brak innych dat" />
+          </Card>
+
+          <Card title="Kwoty" wide>
             {result.amounts.length ? (
               <dl className="pairs">
                 {result.amounts.map((a, i) => (
@@ -126,23 +135,6 @@ export function ResultView({ result, onNew }: Props) {
               </dl>
             ) : (
               <Empty>Brak kwot w dokumencie</Empty>
-            )}
-          </Card>
-
-          <Card title="Daty">
-            {result.dates.length ? (
-              <dl className="pairs">
-                {result.dates.map((d, i) => (
-                  <div key={i} className="pairs__row">
-                    <dt>{d.context}</dt>
-                    <dd className="num">
-                      <time dateTime={d.date}>{formatDate(d.date)}</time>
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            ) : (
-              <Empty>Brak dat w dokumencie</Empty>
             )}
           </Card>
 
@@ -181,6 +173,22 @@ function Card({
       <h3 className="card__title">{title}</h3>
       {children}
     </article>
+  );
+}
+
+function DateList({ dates, empty }: { dates: DateEntry[]; empty: string }) {
+  if (!dates.length) return <Empty>{empty}</Empty>;
+  return (
+    <dl className="pairs">
+      {dates.map((d, i) => (
+        <div key={i} className="pairs__row">
+          <dt>{d.context}</dt>
+          <dd className="num">
+            <time dateTime={d.date}>{formatDate(d.date)}</time>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

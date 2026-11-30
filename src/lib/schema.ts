@@ -34,10 +34,31 @@ export const AmountSchema = z.object({
   context: nonEmpty,
 });
 
+/**
+ * Added field (the brief allows adding, not removing): splits dates into
+ * "key" (deadlines, periods, payments, signing/issue) and "reference" (dates that only
+ * identify other acts/documents, e.g. a statute's date). Optional for older history entries.
+ */
+export const DATE_CATEGORIES = ['key', 'reference'] as const;
+
 export const DateEntrySchema = z.object({
   date: isoDate,
   context: nonEmpty,
+  category: z.enum(DATE_CATEGORIES).optional(),
 });
+
+export type DateEntry = z.infer<typeof DateEntrySchema>;
+
+/** Entries without a category (older results) are treated as key dates. */
+export function splitDates(dates: readonly DateEntry[]): {
+  key: DateEntry[];
+  reference: DateEntry[];
+} {
+  return {
+    key: dates.filter((d) => d.category !== 'reference'),
+    reference: dates.filter((d) => d.category === 'reference'),
+  };
+}
 
 export const EntitiesSchema = z.object({
   organizations: z.array(nonEmpty),
@@ -56,6 +77,8 @@ export const AiOutputSchema = z.object({
   amounts: z.array(AmountSchema),
   dates: z.array(DateEntrySchema),
   keywords: z.array(nonEmpty),
+  /** Internal: verbatim text the model read from attached scans; used for grounding, never returned. */
+  transcription: z.string().nullable().optional(),
 });
 
 export type AiOutput = z.infer<typeof AiOutputSchema>;

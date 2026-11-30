@@ -5,6 +5,7 @@ import {
   AnalyzeRequestSchema,
   buildResult,
   countSentences,
+  splitDates,
   type AiOutput,
 } from './schema';
 
@@ -148,5 +149,26 @@ describe('countSentences', () => {
 
   it('does not split on decimal numbers', () => {
     expect(countSentences('Kwota wynosi 12.500,00 zł. Termin to 14 dni.')).toBe(2);
+  });
+});
+
+describe('date categories', () => {
+  it('accepts an optional category and splits key vs reference dates', () => {
+    const data = structuredClone(briefExample);
+    const dates = [
+      { date: '2026-10-01', context: 'termin płatności', category: 'key' as const },
+      { date: '2011-02-25', context: 'data ustawy', category: 'reference' as const },
+      { date: '2026-03-12', context: 'bez kategorii (stara historia)' },
+    ];
+    expect(AnalysisResultSchema.safeParse({ ...data, dates }).success).toBe(true);
+    const { key, reference } = splitDates(dates);
+    expect(key.map((d) => d.date)).toEqual(['2026-10-01', '2026-03-12']);
+    expect(reference.map((d) => d.date)).toEqual(['2011-02-25']);
+  });
+
+  it('rejects an unknown category', () => {
+    const data = structuredClone(briefExample);
+    const dates = [{ date: '2026-10-01', context: 'x', category: 'other' }];
+    expect(AnalysisResultSchema.safeParse({ ...data, dates }).success).toBe(false);
   });
 });
