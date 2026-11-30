@@ -16,7 +16,24 @@ export class AiError extends Error {
 
 export interface GeminiConfig {
   apiKey: string;
-  model: string;
+  /** Models in order of preference; the next one is used when one is overloaded or out of quota. */
+  models: readonly string[];
+  /** Index of the model that last answered — later calls in the same request start there. */
+  active: number;
+}
+
+export function createConfig(apiKey: string, modelList: string): GeminiConfig {
+  const models = modelList
+    .split(',')
+    .map((m) => m.trim())
+    .filter(Boolean);
+  if (models.length === 0) throw new Error('GEMINI_MODELS is empty');
+  return { apiKey, models, active: 0 };
+}
+
+/** Name of the model that produced the result (for meta.model). */
+export function activeModel(config: GeminiConfig): string {
+  return config.models[config.active];
 }
 
 interface GeminiResponse {
@@ -25,7 +42,8 @@ interface GeminiResponse {
 }
 
 async function callGemini(
-  config: GeminiConfig,
+  apiKey: string,
+  model: string,
   systemInstruction: string,
   userText: string,
   responseSchema: object,
@@ -48,9 +66,9 @@ async function callGemini(
 
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}/${encodeURIComponent(config.model)}:generateContent`, {
+    res = await fetch(`${API_BASE}/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': config.apiKey },
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -63,7 +81,13 @@ async function callGemini(
   }
 
   if (res.status === 429) throw new AiError('AI quota exceeded', 'quota');
-  if (!res.ok) throw new AiError(`AI HTTP ${res.status}`, 'upstream');
+  if (!res.ok) {
+    // Server-side log for diagnosis (Cloudflare observability). Gemini error bodies
+    // contain status/reason only — never the API key or the document text.
+    const detail = (await res.text().catch(() => '')).slice(0, 500);
+    console.error(JSON.stringify({ event: 'gemini_error', model, status: res.status, detail }));
+    throw new AiError(`AI HTTP ${res.status}`, 'upstream');
+  }
 
   let data: GeminiResponse;
   try {
@@ -81,6 +105,40 @@ async function callGemini(
   } catch {
     throw new AiError('AI returned non-JSON', 'invalid');
   }
+}
+
+/**
+ * Tries the active model, falling back to the next ones on overload (5xx), quota (429)
+ * or an unknown model (404). Invalid answers and timeouts are not retried here.
+ */
+async function callWithFallback(
+  config: GeminiConfig,
+  systemInstruction: string,
+  userText: string,
+  responseSchema: object,
+  images: readonly PageImage[],
+): Promise<unknown> {
+  let lastError: unknown;
+  for (let i = config.active; i < config.models.length; i++) {
+    try {
+      const raw = await callGemini(
+        config.apiKey,
+        config.models[i],
+        systemInstruction,
+        userText,
+        responseSchema,
+        images,
+      );
+      config.active = i;
+      return raw;
+    } catch (err) {
+      const switchable =
+        err instanceof AiError && (err.kind === 'quota' || err.kind === 'upstream');
+      if (!switchable) throw err;
+      lastError = err;
+    }
+  }
+  throw lastError;
 }
 
 /**
@@ -102,7 +160,7 @@ export async function generateValidated<T>(
         ? userText
         : `${userText}\n\nYour previous answer failed validation: ${lastIssue}. Return corrected JSON that follows all rules.`;
     try {
-      const raw = await callGemini(config, systemInstruction, prompt, responseSchema, images);
+      const raw = await callWithFallback(config, systemInstruction, prompt, responseSchema, images);
       const parsed = validator.safeParse(raw);
       if (parsed.success) return parsed.data;
       lastIssue = parsed.error.issues

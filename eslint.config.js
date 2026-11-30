@@ -32,4 +32,9 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // Worker: structured server-side error logs are allowed (no console.log).
+    files: ['worker/**/*.ts'],
+    rules: { 'no-console': ['error', { allow: ['error', 'warn'] }] },
+  },
 );

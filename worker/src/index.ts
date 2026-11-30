@@ -10,7 +10,7 @@ import {
   countSentences,
   type AiOutput,
 } from '../../src/lib/schema';
-import { AiError, generateValidated, type GeminiConfig } from './gemini';
+import { activeModel, AiError, createConfig, generateValidated, type GeminiConfig } from './gemini';
 import {
   AI_RESPONSE_SCHEMA,
   MERGE_INSTRUCTION,
@@ -22,7 +22,8 @@ import {
 
 export interface Env {
   GEMINI_API_KEY: string;
-  GEMINI_MODEL: string;
+  /** Comma-separated, in order of preference (fallback on overload/quota). */
+  GEMINI_MODELS: string;
   ALLOWED_ORIGINS: string;
   RATE_LIMITER: RateLimit;
   GLOBAL_LIMITER: RateLimit;
@@ -221,7 +222,7 @@ export default {
       return fail(500, 'config', 'Serwer nie jest skonfigurowany.', cors);
     }
 
-    const config: GeminiConfig = { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL };
+    const config: GeminiConfig = createConfig(env.GEMINI_API_KEY, env.GEMINI_MODELS);
     try {
       const { ai: rawAi, chunks } = await analyze(text, images, config);
       // Anti-hallucination: drop amounts whose number is not in the source text.
@@ -237,7 +238,7 @@ export default {
         },
       };
       const result = buildResult({ fileName, pages }, ai, {
-        model: env.GEMINI_MODEL,
+        model: activeModel(config),
         chunks,
         analyzedAt: new Date().toISOString(),
         ...(images.length ? { ocrPages: images.map((i) => i.page) } : {}),
