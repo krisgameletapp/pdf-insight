@@ -18,9 +18,17 @@ describe('prompt injection guard', () => {
 });
 
 describe('AI response schema', () => {
-  it('requires exactly the fields of AiOutputSchema', () => {
-    expect([...AI_RESPONSE_SCHEMA.required].sort()).toEqual(
+  it('describes exactly the fields of AiOutputSchema', () => {
+    expect(Object.keys(AI_RESPONSE_SCHEMA.properties).sort()).toEqual(
       Object.keys(AiOutputSchema.shape).sort(),
+    );
+  });
+
+  it('requires every field except the internal transcription', () => {
+    expect([...AI_RESPONSE_SCHEMA.required].sort()).toEqual(
+      Object.keys(AiOutputSchema.shape)
+        .filter((k) => k !== 'transcription')
+        .sort(),
     );
   });
 });

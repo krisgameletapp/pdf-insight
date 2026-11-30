@@ -24,8 +24,10 @@ EXTRACTION RULES:
 - entities.organizations: companies, institutions and public bodies named in the document, written as in the document (nominative form).
 - entities.people: full names of natural persons named in the document. Do not list roles without names.
 - amounts: every distinct monetary amount. value = number (dot as decimal separator, no thousands separators); currency = ISO 4217 code (zł/PLN -> "PLN", € -> "EUR", $ -> "USD"); context = a few words describing what the amount is. Do not list percentages or amounts without a currency that cannot be determined from the document.
-- dates: EVERY distinct full calendar date written in the document — deadlines, periods, signing and issue dates, AND dates of referenced legal acts, regulations or other documents (e.g. "ustawa z dnia 25 lutego 2011 r." -> 2011-02-25, context "data ustawy o ..."). date = YYYY-MM-DD; context = what the date refers to or what happens on it. Skip only dates that cannot be resolved to a full day (e.g. a year alone such as "Dz. U. z 2015 r."). Never return [] if the text contains a full date.
+- dates: EVERY distinct full calendar date written in the document — deadlines, periods, signing and issue dates, AND dates of referenced legal acts, regulations or other documents (e.g. "ustawa z dnia 25 lutego 2011 r." -> 2011-02-25, context "data ustawy o ..."). date = YYYY-MM-DD; context = what the date refers to or what happens on it. Skip dates without an explicit day: a year alone ("Dz. U. z 2015 r.") or a month alone ("wrzesień 2025", "I kwartał 2027") is NOT a full date — never invent a day such as the 1st. Never return [] if the text contains a full date.
+  category = "key" for dates that matter to the parties (deadlines, payment dates, start/end of periods, milestones, meetings, signing or issue date of THIS document, dates set by an amendment); category = "reference" for dates that only identify or describe something else (dates of statutes/regulations, earlier agreements, powers of attorney, historical facts).
 - keywords: 3 to 10 short topical keywords.
+- transcription: if page images are attached, the verbatim text you read from those images (all of it); otherwise null.
 - AMENDMENTS: if the document contains an amendment/annex (e.g. "Aneks") that changes earlier terms, the summary and keyPoints must state the CURRENT terms after the change and mention the amendment. List both the original and the amended amounts/dates in amounts/dates, with contexts that make clear which is which.
 - Distinguish net/gross (netto/brutto) in amount contexts when the document does.
 - Be precise about what each amount means (e.g. budget vs. agreed price vs. cap/limit vs. penalty); in the summary use the document's own wording and never attach an amount to the wrong concept.`;
@@ -89,11 +91,16 @@ export const AI_RESPONSE_SCHEMA = {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
-        properties: { date: str, context: str },
-        required: ['date', 'context'],
+        properties: {
+          date: str,
+          context: str,
+          category: { type: 'STRING', enum: ['key', 'reference'] },
+        },
+        required: ['date', 'context', 'category'],
       },
     },
     keywords: { type: 'ARRAY', items: str, maxItems: 10 },
+    transcription: { type: 'STRING', nullable: true },
   },
   required: [
     'language',

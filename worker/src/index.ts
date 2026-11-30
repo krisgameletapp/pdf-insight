@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { mergeChunkResults, splitIntoChunks, uniqueStrings } from '../../src/lib/chunk';
-import { groundAmounts } from '../../src/lib/grounding';
+import { groundAmounts, groundDate, groundDates } from '../../src/lib/grounding';
 import {
   type PageImage,
   AiOutputSchema,
@@ -225,12 +225,17 @@ export default {
     const config: GeminiConfig = createConfig(env.GEMINI_API_KEY, env.GEMINI_MODELS);
     try {
       const { ai: rawAi, chunks } = await analyze(text, images, config);
-      // Anti-hallucination: drop amounts whose number is not in the source text.
-      // Skipped when scans were OCR-ed, because their numbers are not in `text`.
-      const amounts = images.length ? rawAi.amounts : groundAmounts(rawAi.amounts, text).kept;
+      // Anti-hallucination: drop amounts and dates that are not written in the source.
+      // For OCR-ed scans the model's transcription is part of the source; if it did not
+      // return one, grounding is skipped rather than dropping data read from images.
+      const { transcription, ...aiFields } = rawAi;
+      const canGround = images.length === 0 || Boolean(transcription);
+      const source = `${text}\n${transcription ?? ''}`;
       const ai = {
-        ...rawAi,
-        amounts,
+        ...aiFields,
+        date: canGround ? groundDate(rawAi.date, source) : rawAi.date,
+        amounts: canGround ? groundAmounts(rawAi.amounts, source).kept : rawAi.amounts,
+        dates: canGround ? groundDates(rawAi.dates, source).kept : rawAi.dates,
         keywords: uniqueStrings(rawAi.keywords),
         entities: {
           organizations: uniqueStrings(rawAi.entities.organizations),
