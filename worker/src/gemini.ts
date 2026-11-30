@@ -65,7 +65,13 @@ async function callGemini(
   if (res.status === 429) throw new AiError('AI quota exceeded', 'quota');
   if (!res.ok) throw new AiError(`AI HTTP ${res.status}`, 'upstream');
 
-  const data: GeminiResponse = await res.json();
+  let data: GeminiResponse;
+  try {
+    data = await res.json();
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+    throw new AiError('Unreadable AI response', isTimeout ? 'timeout' : 'invalid');
+  }
   if (data.promptFeedback?.blockReason) throw new AiError('AI blocked the prompt', 'invalid');
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
   if (!text) throw new AiError('Empty AI response', 'invalid');

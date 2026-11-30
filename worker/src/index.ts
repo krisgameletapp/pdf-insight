@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { mergeChunkResults, splitIntoChunks } from '../../src/lib/chunk';
+import { mergeChunkResults, splitIntoChunks, uniqueStrings } from '../../src/lib/chunk';
+import { groundAmounts } from '../../src/lib/grounding';
 import {
   type PageImage,
   AiOutputSchema,
@@ -24,6 +25,7 @@ export interface Env {
   GEMINI_MODEL: string;
   ALLOWED_ORIGINS: string;
   RATE_LIMITER: RateLimit;
+  GLOBAL_LIMITER: RateLimit;
 }
 
 /** Limits — keep in sync with README. */
@@ -53,6 +55,31 @@ const MergeOutputSchema = z.object({
   summary: z.string().trim().min(1).refine(summaryRule, SUMMARY_MSG),
   keyPoints: AiOutputSchema.shape.keyPoints,
 });
+
+/** Reads the body as UTF-8, aborting once it exceeds `limit` bytes (works without Content-Length). */
+async function readBodyLimited(request: Request, limit: number): Promise<string | null> {
+  if (!request.body) return '';
+  const reader = request.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
+  const all = new Uint8Array(size);
+  let offset = 0;
+  for (const p of parts) {
+    all.set(p, offset);
+    offset += p.byteLength;
+  }
+  return new TextDecoder().decode(all);
+}
 
 function corsHeaders(origin: string | null, env: Env): Record<string, string> {
   const allowed = env.ALLOWED_ORIGINS.split(',').map((o) => o.trim());
@@ -147,9 +174,14 @@ export default {
     if (request.method !== 'POST')
       return fail(405, 'method', 'Dozwolona jest tylko metoda POST.', cors);
 
+    // CORS stops browsers only — scripts can fake Origin, so limit per IP and globally
+    // to protect the free Gemini quota that keeps the demo alive.
     const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    const { success } = await env.RATE_LIMITER.limit({ key: ip });
-    if (!success) {
+    const [perIp, global] = await Promise.all([
+      env.RATE_LIMITER.limit({ key: ip }),
+      env.GLOBAL_LIMITER.limit({ key: 'global' }),
+    ]);
+    if (!perIp.success || !global.success) {
       return fail(
         429,
         'rate_limited',
@@ -162,8 +194,8 @@ export default {
     if (declared > MAX_BODY_BYTES) {
       return fail(413, 'too_large', 'Dokument jest zbyt duży do analizy.', cors);
     }
-    const raw = await request.text();
-    if (raw.length > MAX_BODY_BYTES) {
+    const raw = await readBodyLimited(request, MAX_BODY_BYTES);
+    if (raw === null) {
       return fail(413, 'too_large', 'Dokument jest zbyt duży do analizy.', cors);
     }
 
@@ -191,7 +223,19 @@ export default {
 
     const config: GeminiConfig = { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_MODEL };
     try {
-      const { ai, chunks } = await analyze(text, images, config);
+      const { ai: rawAi, chunks } = await analyze(text, images, config);
+      // Anti-hallucination: drop amounts whose number is not in the source text.
+      // Skipped when scans were OCR-ed, because their numbers are not in `text`.
+      const amounts = images.length ? rawAi.amounts : groundAmounts(rawAi.amounts, text).kept;
+      const ai = {
+        ...rawAi,
+        amounts,
+        keywords: uniqueStrings(rawAi.keywords),
+        entities: {
+          organizations: uniqueStrings(rawAi.entities.organizations),
+          people: uniqueStrings(rawAi.entities.people),
+        },
+      };
       const result = buildResult({ fileName, pages }, ai, {
         model: env.GEMINI_MODEL,
         chunks,

@@ -6,15 +6,14 @@
   "observability": { "enabled": true },
   "vars": {
     "GEMINI_MODEL": "gemini-2.5-flash",
-    "ALLOWED_ORIGINS": "https://krisgameletapp.github.io,http://localhost:5173,http://localhost:4173",
+    // Production: only the GitHub Pages demo. Local dev overrides this in worker/.dev.vars.
+    "ALLOWED_ORIGINS": "https://krisgameletapp.github.io",
   },
-  // 10 analyses per minute per IP (Workers Rate Limiting binding)
   "ratelimits": [
-    {
-      "name": "RATE_LIMITER",
-      "namespace_id": "1001",
-      "simple": { "limit": 10, "period": 60 },
-    },
+    // 5 analyses per minute per IP
+    { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    // 20 analyses per minute in total — protects the free Gemini quota
+    { "name": "GLOBAL_LIMITER", "namespace_id": "1002", "simple": { "limit": 20, "period": 60 } },
   ],
-  // GEMINI_API_KEY is a secret: `npx wrangler secret put GEMINI_API_KEY` (never in this file)
+  // GEMINI_API_KEY is a secret: `npx wrangler secret put GEMINI_API_KEY --config worker/wrangler.jsonc`
 }

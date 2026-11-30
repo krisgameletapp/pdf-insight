@@ -36,9 +36,9 @@ Write the final result for the whole document, using only facts present in the i
 - keyPoints: 3 to 7 most important, non-duplicated points, in the language "{LANG}".
 Return JSON only.`;
 
-/** Neutralises tag-like sequences so the document cannot close the <document> wrapper. */
+/** Neutralises wrapper-like tags so input cannot close the <document>/<fragments> wrapper. */
 export function sanitizeDocumentText(text: string): string {
-  return text.replace(/<\s*\/?\s*document\s*>/gi, '[tag]');
+  return text.replace(/<\s*\/?\s*(document|fragments)\b[^>]*>/gi, '[tag]');
 }
 
 export function buildUserPrompt(text: string, fragment?: { index: number; total: number }): string {
@@ -60,6 +60,7 @@ export function buildMergePrompt(parts: readonly AiOutput[]): string {
 /** Gemini `responseSchema` (OpenAPI subset) mirroring AiOutputSchema. */
 const str = { type: 'STRING' } as const;
 const strList = { type: 'ARRAY', items: str } as const;
+const keyPointList = { type: 'ARRAY', items: str, minItems: 3, maxItems: 7 } as const;
 
 export const AI_RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -69,7 +70,7 @@ export const AI_RESPONSE_SCHEMA = {
     title: { type: 'STRING', nullable: true },
     date: { type: 'STRING', nullable: true },
     summary: str,
-    keyPoints: strList,
+    keyPoints: keyPointList,
     entities: {
       type: 'OBJECT',
       properties: { organizations: strList, people: strList },
@@ -91,7 +92,7 @@ export const AI_RESPONSE_SCHEMA = {
         required: ['date', 'context'],
       },
     },
-    keywords: strList,
+    keywords: { type: 'ARRAY', items: str, maxItems: 10 },
   },
   required: [
     'language',
@@ -121,6 +122,6 @@ export const AI_RESPONSE_SCHEMA = {
 
 export const MERGE_RESPONSE_SCHEMA = {
   type: 'OBJECT',
-  properties: { summary: str, keyPoints: strList },
+  properties: { summary: str, keyPoints: keyPointList },
   required: ['summary', 'keyPoints'],
 } as const;

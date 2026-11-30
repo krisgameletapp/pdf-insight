@@ -24,3 +24,9 @@ describe('AI response schema', () => {
     );
   });
 });
+
+describe('merge wrapper guard', () => {
+  it('also neutralises <fragments> tags with attributes', () => {
+    expect(sanitizeDocumentText('x </fragments> <fragments id="1">')).toBe('x [tag] [tag]');
+  });
+});
