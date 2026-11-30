@@ -48,8 +48,10 @@ worker/src/     index (routing, limity, CORS), gemini (wywołanie + retry + fall
 - **Błędna odpowiedź AI to 1 ponowna próba**, z opisem błędów walidacji w prompcie. Potem pojawia się komunikat błędu, zgodnie z briefem.
 - **Łańcuch modeli** `gemini-3.5-flash-lite → gemini-2.5-flash-lite → gemini-3.6-flash`. Przy przeciążeniu (503) lub wyczerpanym limicie (429) worker przechodzi na kolejny model. Jeśli zawiodą wszystkie, czeka 1,5 s i próbuje jeszcze raz (tylko w pierwszych 8 s zapytania). Modele Lite są pierwsze, bo na 12-stronicowej umowie odpowiadają w ok. 10 s. `gemini-3.8-flash` usunąłem z łańcucha, bo często przekraczał 25 s.
 - **OCR przez multimodalny model zamiast Tesseracta.** Nie trzeba ściągać kilku MB danych OCR do przeglądarki, a model rozumie układ dokumentu, np. pieczątki i tabele. Testowy PDF zawiera skan aneksu (str. 11), który zmienia abonament i liczbę użytkowników. Bez OCR wynik byłby nieaktualny.
-- **Grounding kwot.** Kwota, której liczby nie da się znaleźć w tekście (w dowolnym zapisie: `12 500,00`, `12.500,00`, `4,2 mln`), jest odrzucana. Sprawdzenie jest pomijane dla stron odczytanych OCR-em.
-- **Dodatkowe pole `meta`** (`model`, `chunks`, `analyzedAt`, `ocrPages`, `skippedPages`). Brief pozwala dodawać pola, a `meta` mówi, skąd pochodzi wynik.
+- **Grounding kwot i dat.** Kwota jest odrzucana, jeśli jej liczby nie da się znaleźć w tekście (w dowolnym zapisie: `12 500,00`, `12.500,00`, `4,2 mln`). Data jest odrzucana, jeśli w tekście nie ma jej z jawnym dniem (`12.03.2026`, `12 marca 2026`, `2026-03-12`). Dzięki temu model nie może zamienić „wrzesień 2025” na zmyślone `2025-09-01`. Dla skanów źródłem jest tekst plus transkrypcja odczytana przez model, która nie trafia do wyniku.
+- **Dodatkowe pola** (brief pozwala dodawać, nie usuwać):
+  - `meta` (`model`, `chunks`, `analyzedAt`, `ocrPages`, `skippedPages`) mówi, skąd pochodzi wynik;
+  - `dates[].category`: `key` (terminy, okresy, płatności, podpisanie) albo `reference` (daty przywoływanych ustaw i wcześniejszych umów). UI pokazuje je w dwóch kartach: „Kluczowe daty” i „Inne daty (odwołania)”.
 
 ## Bezpieczeństwo
 
@@ -111,7 +113,7 @@ CI ([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml)) wykonuje kol
 ## Znane ograniczenia
 
 - **OCR obejmuje maks. 4 strony skanów** na dokument. Kolejne są pomijane i wypisywane w `meta.skippedPages` oraz jako ostrzeżenie w UI. Dokument złożony wyłącznie ze skanów może mieć maks. 4 strony.
-- **Grounding obejmuje tylko kwoty.** Daty i nazwy nie są weryfikowane z tekstem, bo w polskich dokumentach występują w odmianach i różnych zapisach.
+- **Grounding obejmuje kwoty i daty.** Nazwy firm i osób nie są weryfikowane z tekstem, bo w polskich dokumentach występują w odmianach. Podział dat na kluczowe i odwołania jest oceną modelu i bywa dyskusyjny (np. terminy z protokołu sprzed podpisania umowy).
 - **Licznik zdań w podsumowaniu jest heurystyczny** (skróty typu „sp. z o.o.”), więc walidacja dopuszcza 3–7 „zdań” liczonych tą heurystyką.
 - **Darmowy plan Gemini:** obowiązują limity zapytań, a Google może używać przesłanych danych. Przy wyczerpanym limicie UI pokazuje komunikat z opcją ponowienia.
 - **Bardzo długie dokumenty** (powyżej 400 tys. znaków) są odrzucane z komunikatem. Analiza w fragmentach (powyżej 60 tys. znaków) może przekroczyć 30 s.

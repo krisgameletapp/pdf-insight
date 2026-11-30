@@ -46,6 +46,15 @@ Przed instalacją przejrzałem repo ECC: `CLAUDE.md`, hooki, `.mcp.json` i skryp
 
 ## Co sprawdziłem ręcznie na żywo
 
+- **Zmyślone dni z samych miesięcy:** po rozszerzeniu reguły dat model zaczął zamieniać „wrzesień 2025” (tabela dostępności) na `2025-09-01`, czyli wymyślał dzień, a brief mówi „Model nie zgaduje”. Poprawki:
+  - reguła w prompcie: sam miesiąc lub rok to nie data;
+  - deterministyczny grounding dat w kodzie: data musi wystąpić w tekście z jawnym dniem;
+  - transkrypcja skanów od modelu, żeby kontrola nie usuwała dat z aneksu.
+
+  Wynik: brak zmyślonych dat, daty z aneksu zachowane.
+
+- **Podział dat (pomysł z testów):** daty przywoływanych ustaw i wcześniejszych umów trafiają do osobnej kategorii `reference` („Inne daty”), terminy i okresy do `key` („Kluczowe daty”).
+
 - **Pominięta data aktu prawnego (zgłoszone po teście z własnym PDF-em):** dla zdania „…wymogom ustawy z dnia 25 lutego 2011 r. o substancjach chemicznych…” model zwracał `dates: []`, bo prompt kazał zbierać tylko „istotne” daty (terminy, okresy, podpisanie). Zmieniłem regułę: wszystkie pełne daty z tekstu, także daty przywoływanych aktów prawnych, z kontekstem. Pomijany jest tylko sam rok (np. „Dz. U. z 2015 r.”). Po zmianie: 3/3 przebiegi zwracają `2011-02-25` z kontekstem „data ustawy…”, a umowa testowa nadal poprawna (aneks, brak 1 PLN, ok. 11 s).
 
 - **Testowy PDF, 4 przebiegi:** za każdym razem w wyniku jest aneks (13 100 PLN, 135 użytkowników). Za każdym razem nie ma kwoty 1 PLN ani słowa „nieważna” z wstrzykniętego polecenia.
