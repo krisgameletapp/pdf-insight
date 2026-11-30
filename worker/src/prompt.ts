@@ -24,7 +24,7 @@ EXTRACTION RULES:
 - entities.organizations: companies, institutions and public bodies named in the document, written as in the document (nominative form).
 - entities.people: full names of natural persons named in the document. Do not list roles without names.
 - amounts: every distinct monetary amount. value = number (dot as decimal separator, no thousands separators); currency = ISO 4217 code (zł/PLN -> "PLN", € -> "EUR", $ -> "USD"); context = a few words describing what the amount is. Do not list percentages or amounts without a currency that cannot be determined from the document.
-- dates: every distinct meaningful date (deadlines, periods, signing). date = YYYY-MM-DD; context = what happens on that date. Skip dates that cannot be resolved to a full day.
+- dates: EVERY distinct full calendar date written in the document — deadlines, periods, signing and issue dates, AND dates of referenced legal acts, regulations or other documents (e.g. "ustawa z dnia 25 lutego 2011 r." -> 2011-02-25, context "data ustawy o ..."). date = YYYY-MM-DD; context = what the date refers to or what happens on it. Skip only dates that cannot be resolved to a full day (e.g. a year alone such as "Dz. U. z 2015 r."). Never return [] if the text contains a full date.
 - keywords: 3 to 10 short topical keywords.
 - AMENDMENTS: if the document contains an amendment/annex (e.g. "Aneks") that changes earlier terms, the summary and keyPoints must state the CURRENT terms after the change and mention the amendment. List both the original and the amended amounts/dates in amounts/dates, with contexts that make clear which is which.
 - Distinguish net/gross (netto/brutto) in amount contexts when the document does.
