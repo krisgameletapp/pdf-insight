@@ -13,9 +13,10 @@ const EntrySchema = z.object({
 export type HistoryEntry = z.infer<typeof EntrySchema>;
 
 /** Reads history, silently dropping entries that no longer match the schema. */
-export function loadHistory(storage: Storage = localStorage): HistoryEntry[] {
+export function loadHistory(storage?: Storage): HistoryEntry[] {
   try {
-    const raw: unknown = JSON.parse(storage.getItem(STORAGE_KEY) ?? '[]');
+    // Resolved inside try: accessing localStorage throws when storage is blocked.
+    const raw: unknown = JSON.parse((storage ?? localStorage).getItem(STORAGE_KEY) ?? '[]');
     if (!Array.isArray(raw)) return [];
     return raw.flatMap((item) => {
       const parsed = EntrySchema.safeParse(item);
@@ -30,7 +31,7 @@ export function loadHistory(storage: Storage = localStorage): HistoryEntry[] {
 export function addToHistory(
   result: AnalysisResult,
   current: readonly HistoryEntry[],
-  storage: Storage = localStorage,
+  storage?: Storage,
 ): HistoryEntry[] {
   const entry: HistoryEntry = {
     id: crypto.randomUUID(),
@@ -42,17 +43,17 @@ export function addToHistory(
   return next;
 }
 
-export function clearHistory(storage: Storage = localStorage): void {
+export function clearHistory(storage?: Storage): void {
   try {
-    storage.removeItem(STORAGE_KEY);
+    (storage ?? localStorage).removeItem(STORAGE_KEY);
   } catch {
     /* storage unavailable (private mode) — nothing to clear */
   }
 }
 
-function persist(entries: readonly HistoryEntry[], storage: Storage): void {
+function persist(entries: readonly HistoryEntry[], storage?: Storage): void {
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    (storage ?? localStorage).setItem(STORAGE_KEY, JSON.stringify(entries));
   } catch {
     /* quota exceeded or storage disabled — history is a nice-to-have */
   }

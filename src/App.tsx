@@ -10,11 +10,18 @@ import { useAnalysis } from './lib/useAnalysis';
 export default function App() {
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
 
+  // Side effect (localStorage write) stays outside the state updater (StrictMode-safe).
   const onResult = useCallback((result: AnalysisResult) => {
-    setHistory((current) => addToHistory(result, current));
+    setHistory(addToHistory(result, loadHistory()));
   }, []);
 
   const { phase, start, retry, reset, show } = useAnalysis(onResult);
+  // After "Anuluj" / "Analizuj inny plik" focus returns to the file picker instead of <body>.
+  const [returned, setReturned] = useState(false);
+  const backToUpload = useCallback(() => {
+    setReturned(true);
+    reset();
+  }, [reset]);
 
   return (
     <div className="app">
@@ -38,7 +45,7 @@ export default function App() {
               <h1 className="hero">
                 Wgraj PDF. <span className="accent">Dostaniesz streszczenie i dane JSON.</span>
               </h1>
-              <UploadZone onFile={start} />
+              <UploadZone onFile={start} autoFocus={returned} />
             </>
           )}
           {(phase.status === 'reading' || phase.status === 'analyzing') && (
@@ -47,7 +54,7 @@ export default function App() {
               fileName={phase.fileName}
               pages={phase.status === 'analyzing' ? phase.pages : undefined}
               startedAt={phase.status === 'analyzing' ? phase.startedAt : undefined}
-              onCancel={reset}
+              onCancel={backToUpload}
             />
           )}
           {phase.status === 'error' && (
@@ -55,10 +62,10 @@ export default function App() {
               message={phase.message}
               canRetry={phase.canRetry}
               onRetry={retry}
-              onReset={reset}
+              onReset={backToUpload}
             />
           )}
-          {phase.status === 'done' && <ResultView result={phase.result} onNew={reset} />}
+          {phase.status === 'done' && <ResultView result={phase.result} onNew={backToUpload} />}
         </div>
 
         <HistoryList

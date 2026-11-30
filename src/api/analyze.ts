@@ -1,12 +1,17 @@
 import { AnalysisResultSchema, type AnalysisResult, type AnalyzeRequest } from '../lib/schema';
 
 const API_URL = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-const CLIENT_TIMEOUT_MS = 90_000;
+// Worker worst case (chunked doc: map + merge, each with one retry) stays under this.
+const CLIENT_TIMEOUT_MS = 120_000;
 
 export class ApiError extends Error {
-  constructor(message: string) {
+  /** False for errors a retry cannot fix (bad input, too long document). */
+  readonly retryable: boolean;
+
+  constructor(message: string, retryable = true) {
     super(message);
     this.name = 'ApiError';
+    this.retryable = retryable;
   }
 }
 
@@ -49,8 +54,10 @@ export async function analyzeDocument(
 
   const body: unknown = await res.json().catch(() => null);
   if (!res.ok) {
+    const retryable = res.status >= 500 || res.status === 429;
     throw new ApiError(
       readServerMessage(body) ?? `Błąd serwera (${res.status}). Spróbuj ponownie.`,
+      retryable,
     );
   }
 

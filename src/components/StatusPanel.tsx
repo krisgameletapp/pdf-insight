@@ -18,12 +18,15 @@ export function LoadingPanel({ step, fileName, pages, startedAt, onCancel }: Loa
   const activeIndex = STEPS.findIndex((s) => s.key === step);
 
   return (
-    <section className="panel status" aria-busy="true" aria-live="polite">
+    <section className="panel status" aria-busy="true">
       <div className="spinner" aria-hidden="true" />
       <h2 className="status__title">Analizuję dokument…</h2>
       <p className="status__file">
         {fileName}
         {pages ? ` · ${pages} ${pages === 1 ? 'strona' : 'str.'}` : ''}
+      </p>
+      <p className="visually-hidden" aria-live="polite">
+        {STEPS[activeIndex]?.label}
       </p>
       <ol className="steps">
         {STEPS.map((s, i) => (
@@ -35,7 +38,9 @@ export function LoadingPanel({ step, fileName, pages, startedAt, onCancel }: Loa
             aria-current={i === activeIndex ? 'step' : undefined}
           >
             {s.label}
-            {i === activeIndex && step === 'analyzing' && elapsed > 0 ? ` (${elapsed} s)` : ''}
+            {i === activeIndex && step === 'analyzing' && elapsed > 0 ? (
+              <span aria-hidden="true"> ({elapsed} s)</span>
+            ) : null}
           </li>
         ))}
       </ol>

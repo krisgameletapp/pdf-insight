@@ -13,12 +13,13 @@ export type Phase =
 
 /**
  * Orchestrates: validate file -> extract text (browser) -> analyse (backend).
- * Keeps the last file and its extracted text so "Spróbuj ponownie" skips re-reading.
+ * `currentFile` is what "Spróbuj ponownie" re-runs; `cache` holds its extracted
+ * text so a retry after a network/AI error skips re-reading the PDF.
  */
 export function useAnalysis(onResult: (result: AnalysisResult) => void) {
   const [phase, setPhase] = useState<Phase>({ status: 'idle' });
-  const lastFile = useRef<File | null>(null);
-  const extracted = useRef<ExtractedPdf | null>(null);
+  const currentFile = useRef<File | null>(null);
+  const cache = useRef<{ file: File; pdf: ExtractedPdf } | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   const run = useCallback(
@@ -26,16 +27,16 @@ export function useAnalysis(onResult: (result: AnalysisResult) => void) {
       controller.current?.abort();
       const ctrl = new AbortController();
       controller.current = ctrl;
+      currentFile.current = file;
 
       try {
-        let pdf = lastFile.current === file ? extracted.current : null;
+        let pdf = cache.current?.file === file ? cache.current.pdf : null;
         if (!pdf) {
           setPhase({ status: 'reading', fileName: file.name });
-          pdf = await extractPdfText(file);
-          lastFile.current = file;
-          extracted.current = pdf;
+          pdf = await extractPdfText(file, ctrl.signal);
+          if (ctrl.signal.aborted) return;
+          cache.current = { file, pdf };
         }
-        if (ctrl.signal.aborted) return;
 
         setPhase({
           status: 'analyzing',
@@ -62,7 +63,7 @@ export function useAnalysis(onResult: (result: AnalysisResult) => void) {
           // Reading the same file again will fail the same way — offer a new file instead.
           setPhase({ status: 'error', message: err.message, canRetry: false });
         } else if (err instanceof ApiError) {
-          setPhase({ status: 'error', message: err.message, canRetry: true });
+          setPhase({ status: 'error', message: err.message, canRetry: err.retryable });
         } else {
           setPhase({
             status: 'error',
@@ -77,20 +78,20 @@ export function useAnalysis(onResult: (result: AnalysisResult) => void) {
 
   const start = useCallback(
     (file: File) => {
+      controller.current?.abort();
       const check = checkFileMeta(file);
       if (!check.ok) {
+        currentFile.current = null;
         setPhase({ status: 'error', message: check.message, canRetry: false });
         return;
       }
-      lastFile.current = null;
-      extracted.current = null;
       void run(file);
     },
     [run],
   );
 
   const retry = useCallback(() => {
-    if (lastFile.current) void run(lastFile.current);
+    if (currentFile.current) void run(currentFile.current);
   }, [run]);
 
   const reset = useCallback(() => {

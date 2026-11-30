@@ -2,9 +2,10 @@ import { useId, useRef, useState, type DragEvent } from 'react';
 
 interface Props {
   onFile: (file: File) => void;
+  autoFocus?: boolean;
 }
 
-export function UploadZone({ onFile }: Props) {
+export function UploadZone({ onFile, autoFocus = false }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const [dragging, setDragging] = useState(false);
@@ -24,7 +25,10 @@ export function UploadZone({ onFile }: Props) {
           e.preventDefault();
           setDragging(true);
         }}
-        onDragLeave={() => setDragging(false)}
+        onDragLeave={(e) => {
+          // Ignore leave events fired when moving over child elements.
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
         onDrop={handleDrop}
       >
         <svg className="dropzone__icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -38,6 +42,8 @@ export function UploadZone({ onFile }: Props) {
         <button
           type="button"
           className="btn btn--primary"
+          aria-describedby={hintId}
+          autoFocus={autoFocus}
           onClick={() => inputRef.current?.click()}
         >
           Wybierz plik z dysku
@@ -51,7 +57,7 @@ export function UploadZone({ onFile }: Props) {
           accept="application/pdf,.pdf"
           className="visually-hidden"
           tabIndex={-1}
-          aria-describedby={hintId}
+          aria-hidden="true"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
@@ -60,9 +66,11 @@ export function UploadZone({ onFile }: Props) {
         />
       </div>
       <p className="notice" role="note">
-        <strong>Prywatność:</strong> tekst z pliku jest odczytywany w przeglądarce i wysyłany do
-        modelu AI (Google Gemini) przez nasz serwer w celu analizy. Nie przechowujemy dokumentów.
-        Nie wgrywaj plików zawierających dane poufne.
+        <strong>Prywatność:</strong> tekst z pliku (oraz obrazy stron bez tekstu) jest odczytywany w
+        przeglądarce i wysyłany przez nasz serwer do modelu AI Google Gemini (darmowy plan — Google
+        może wykorzystywać przesłane dane do ulepszania usług). Serwer nie zapisuje dokumentów;
+        wyniki zapisują się tylko w historii tej przeglądarki i możesz je wyczyścić. Nie wgrywaj
+        plików z danymi poufnymi ani osobowymi.
       </p>
     </section>
   );

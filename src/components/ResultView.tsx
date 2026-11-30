@@ -75,8 +75,15 @@ export function ResultView({ result, onNew }: Props) {
             className="tabs__tab"
             onClick={() => setTab(t)}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                const next = t === 'view' ? 'json' : 'view';
+              const keyMap: Record<string, Tab> = {
+                ArrowRight: t === 'view' ? 'json' : 'view',
+                ArrowLeft: t === 'view' ? 'json' : 'view',
+                Home: 'view',
+                End: 'json',
+              };
+              const next = keyMap[e.key];
+              if (next) {
+                e.preventDefault();
                 setTab(next);
                 document.getElementById(`tab-${next}`)?.focus();
               }
@@ -88,7 +95,13 @@ export function ResultView({ result, onNew }: Props) {
       </div>
 
       {tab === 'view' ? (
-        <div id="panel-view" role="tabpanel" aria-labelledby="tab-view" className="grid">
+        <div
+          id="panel-view"
+          role="tabpanel"
+          aria-labelledby="tab-view"
+          className="grid"
+          tabIndex={0}
+        >
           <Card title="Podsumowanie" wide>
             <p className="summary">{result.summary}</p>
           </Card>
@@ -175,8 +188,8 @@ function Chips({ items, empty }: { items: string[]; empty: string }) {
   if (!items.length) return <Empty>{empty}</Empty>;
   return (
     <ul className="chips">
-      {items.map((item) => (
-        <li key={item} className="chip">
+      {items.map((item, i) => (
+        <li key={`${i}-${item}`} className="chip">
           {item}
         </li>
       ))}
