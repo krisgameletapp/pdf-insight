@@ -1,0 +1,112 @@
+import type { z } from 'zod';
+import type { PageImage } from '../../src/lib/schema';
+
+const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const REQUEST_TIMEOUT_MS = 25_000;
+
+export class AiError extends Error {
+  constructor(
+    message: string,
+    readonly kind: 'upstream' | 'invalid' | 'quota' | 'timeout',
+  ) {
+    super(message);
+    this.name = 'AiError';
+  }
+}
+
+export interface GeminiConfig {
+  apiKey: string;
+  model: string;
+}
+
+interface GeminiResponse {
+  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+  promptFeedback?: { blockReason?: string };
+}
+
+async function callGemini(
+  config: GeminiConfig,
+  systemInstruction: string,
+  userText: string,
+  responseSchema: object,
+  images: readonly PageImage[],
+): Promise<unknown> {
+  // Scanned pages go as inline images right after the text, labelled with their page number.
+  const imageParts = images.flatMap((img) => [
+    { text: `[Obraz strony ${img.page}]` },
+    { inline_data: { mime_type: 'image/jpeg', data: img.data } },
+  ]);
+  const body = {
+    systemInstruction: { parts: [{ text: systemInstruction }] },
+    contents: [{ role: 'user', parts: [{ text: userText }, ...imageParts] }],
+    generationConfig: {
+      temperature: 0.1,
+      responseMimeType: 'application/json',
+      responseSchema,
+    },
+  };
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/${encodeURIComponent(config.model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': config.apiKey },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+    throw new AiError(
+      isTimeout ? 'AI timeout' : 'AI network error',
+      isTimeout ? 'timeout' : 'upstream',
+    );
+  }
+
+  if (res.status === 429) throw new AiError('AI quota exceeded', 'quota');
+  if (!res.ok) throw new AiError(`AI HTTP ${res.status}`, 'upstream');
+
+  const data: GeminiResponse = await res.json();
+  if (data.promptFeedback?.blockReason) throw new AiError('AI blocked the prompt', 'invalid');
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+  if (!text) throw new AiError('Empty AI response', 'invalid');
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new AiError('AI returned non-JSON', 'invalid');
+  }
+}
+
+/**
+ * Calls the model and validates the answer with Zod.
+ * Brief rule: one retry on an invalid answer, then an error.
+ */
+export async function generateValidated<T>(
+  config: GeminiConfig,
+  systemInstruction: string,
+  userText: string,
+  responseSchema: object,
+  validator: z.ZodType<T>,
+  images: readonly PageImage[] = [],
+): Promise<T> {
+  let lastIssue = '';
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const prompt =
+      attempt === 1
+        ? userText
+        : `${userText}\n\nYour previous answer failed validation: ${lastIssue}. Return corrected JSON that follows all rules.`;
+    try {
+      const raw = await callGemini(config, systemInstruction, prompt, responseSchema, images);
+      const parsed = validator.safeParse(raw);
+      if (parsed.success) return parsed.data;
+      lastIssue = parsed.error.issues
+        .slice(0, 5)
+        .map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`)
+        .join('; ');
+    } catch (err) {
+      if (err instanceof AiError && err.kind !== 'invalid') throw err;
+      lastIssue = err instanceof Error ? err.message : 'unknown';
+    }
+  }
+  throw new AiError(`Invalid AI output after retry: ${lastIssue}`, 'invalid');
+}
