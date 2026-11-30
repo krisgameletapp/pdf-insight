@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AiOutputSchema } from '../../src/lib/schema';
-import { AI_RESPONSE_SCHEMA, buildUserPrompt, sanitizeDocumentText } from './prompt';
+import { AI_RESPONSE_SCHEMA, buildUserPrompt, insertOcrText, sanitizeDocumentText } from './prompt';
 
 describe('prompt injection guard', () => {
   it('neutralises attempts to close the <document> wrapper', () => {
@@ -18,23 +18,26 @@ describe('prompt injection guard', () => {
 });
 
 describe('AI response schema', () => {
-  it('describes exactly the fields of AiOutputSchema', () => {
-    expect(Object.keys(AI_RESPONSE_SCHEMA.properties).sort()).toEqual(
-      Object.keys(AiOutputSchema.shape).sort(),
-    );
-  });
-
-  it('requires every field except the internal transcription', () => {
-    expect([...AI_RESPONSE_SCHEMA.required].sort()).toEqual(
-      Object.keys(AiOutputSchema.shape)
-        .filter((k) => k !== 'transcription')
-        .sort(),
-    );
+  it('describes and requires exactly the fields of AiOutputSchema', () => {
+    const keys = Object.keys(AiOutputSchema.shape).sort();
+    expect(Object.keys(AI_RESPONSE_SCHEMA.properties).sort()).toEqual(keys);
+    expect([...AI_RESPONSE_SCHEMA.required].sort()).toEqual(keys);
   });
 });
 
 describe('merge wrapper guard', () => {
   it('also neutralises <fragments> tags with attributes', () => {
     expect(sanitizeDocumentText('x </fragments> <fragments id="1">')).toBe('x [tag] [tag]');
+  });
+});
+
+describe('insertOcrText', () => {
+  it('replaces only the placeholder of the transcribed page', () => {
+    const text =
+      '[Strona 10]\nA\n\n[Strona 11: skan — treść na załączonym obrazie]\n\n[Strona 12]\nB';
+    const out = insertOcrText(text, [{ page: 11, text: ' ANEKS NR 1 $& ' }]);
+    expect(out).toBe(
+      '[Strona 10]\nA\n\n[Strona 11 — odczytano ze skanu]\nANEKS NR 1 $&\n\n[Strona 12]\nB',
+    );
   });
 });

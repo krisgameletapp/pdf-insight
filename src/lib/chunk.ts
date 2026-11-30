@@ -96,11 +96,6 @@ export function mergeChunkResults(parts: readonly AiOutput[]): AiOutput {
       dateKey,
     ),
     keywords: uniqueStrings(parts.flatMap((p) => p.keywords)).slice(0, 15),
-    transcription:
-      parts
-        .map((p) => p.transcription ?? '')
-        .join('\n')
-        .trim() || null,
   };
 }
 

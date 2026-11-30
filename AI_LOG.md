@@ -49,9 +49,9 @@ Przed instalacją przejrzałem repo ECC: `CLAUDE.md`, hooki, `.mcp.json` i skryp
 - **Zmyślone dni z samych miesięcy:** po rozszerzeniu reguły dat model zaczął zamieniać „wrzesień 2025” (tabela dostępności) na `2025-09-01`, czyli wymyślał dzień, a brief mówi „Model nie zgaduje”. Poprawki:
   - reguła w prompcie: sam miesiąc lub rok to nie data;
   - deterministyczny grounding dat w kodzie: data musi wystąpić w tekście z jawnym dniem;
-  - transkrypcja skanów od modelu, żeby kontrola nie usuwała dat z aneksu.
+  - transkrypcja skanów.
 
-  Wynik: brak zmyślonych dat, daty z aneksu zachowane.
+  Pierwsza wersja zwracała transkrypcję jako dodatkowe pole analizy i pomijała kontrolę, gdy model jej nie oddał. Test w przeglądarce pokazał, że zmyślone daty nadal się pojawiały, bo model czasem pomijał to pole. Przebudowałem to na osobny krok OCR przed analizą: kontrola działa teraz zawsze, bez wyjątków. Wynik w 3/3 przebiegach: brak zmyślonych dat, wszystkie 3 daty z aneksu zachowane, 11–17 s.
 
 - **Podział dat (pomysł z testów):** daty przywoływanych ustaw i wcześniejszych umów trafiają do osobnej kategorii `reference` („Inne daty”), terminy i okresy do `key` („Kluczowe daty”).
 

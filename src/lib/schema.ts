@@ -77,8 +77,6 @@ export const AiOutputSchema = z.object({
   amounts: z.array(AmountSchema),
   dates: z.array(DateEntrySchema),
   keywords: z.array(nonEmpty),
-  /** Internal: verbatim text the model read from attached scans; used for grounding, never returned. */
-  transcription: z.string().nullable().optional(),
 });
 
 export type AiOutput = z.infer<typeof AiOutputSchema>;

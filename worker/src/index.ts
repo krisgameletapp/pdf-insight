@@ -15,9 +15,12 @@ import {
   AI_RESPONSE_SCHEMA,
   MERGE_INSTRUCTION,
   MERGE_RESPONSE_SCHEMA,
+  OCR_INSTRUCTION,
+  OCR_RESPONSE_SCHEMA,
   SYSTEM_INSTRUCTION,
   buildMergePrompt,
   buildUserPrompt,
+  insertOcrText,
 } from './prompt';
 
 export interface Env {
@@ -111,9 +114,37 @@ function fail(status: number, code: string, message: string, headers: Record<str
   return json({ error: { code, message } }, status, headers);
 }
 
-async function analyze(
+const OcrOutputSchema = z.object({
+  pages: z.array(z.object({ page: z.number().int().positive(), text: z.string() })),
+});
+
+/**
+ * Step 1 (only for scans): transcribe page images to text, so that analysis and
+ * grounding always work on plain text — data read from scans is verifiable too.
+ */
+async function transcribeScans(
   text: string,
   images: readonly PageImage[],
+  config: GeminiConfig,
+): Promise<string> {
+  if (images.length === 0) return text;
+  const { pages } = await generateValidated(
+    config,
+    OCR_INSTRUCTION,
+    `Transcribe pages: ${images.map((i) => i.page).join(', ')}.`,
+    OCR_RESPONSE_SCHEMA,
+    OcrOutputSchema,
+    images,
+  );
+  const wanted = new Set(images.map((i) => i.page));
+  return insertOcrText(
+    text,
+    pages.filter((p) => wanted.has(p.page) && p.text.trim()),
+  );
+}
+
+async function analyze(
+  text: string,
   config: GeminiConfig,
 ): Promise<{ ai: AiOutput; chunks: number }> {
   const chunks = splitIntoChunks(text, CHUNK_CHARS);
@@ -125,7 +156,6 @@ async function analyze(
       buildUserPrompt(chunks[0]),
       AI_RESPONSE_SCHEMA,
       SingleOutputSchema,
-      images,
     );
     return { ai, chunks: 1 };
   }
@@ -140,8 +170,6 @@ async function analyze(
         buildUserPrompt(chunk, { index: i + 1, total: chunks.length }),
         AI_RESPONSE_SCHEMA,
         ChunkOutputSchema,
-        // Each scan travels with the fragment that contains its page placeholder.
-        images.filter((img) => chunk.includes(`[Strona ${img.page}:`)),
       ),
     ),
   );
@@ -224,18 +252,15 @@ export default {
 
     const config: GeminiConfig = createConfig(env.GEMINI_API_KEY, env.GEMINI_MODELS);
     try {
-      const { ai: rawAi, chunks } = await analyze(text, images, config);
-      // Anti-hallucination: drop amounts and dates that are not written in the source.
-      // For OCR-ed scans the model's transcription is part of the source; if it did not
-      // return one, grounding is skipped rather than dropping data read from images.
-      const { transcription, ...aiFields } = rawAi;
-      const canGround = images.length === 0 || Boolean(transcription);
-      const source = `${text}\n${transcription ?? ''}`;
+      const fullText = await transcribeScans(text, images, config);
+      const { ai: rawAi, chunks } = await analyze(fullText, config);
+      // Anti-hallucination: drop amounts and dates that are not written in the source
+      // (text layer + OCR transcription of scans).
       const ai = {
-        ...aiFields,
-        date: canGround ? groundDate(rawAi.date, source) : rawAi.date,
-        amounts: canGround ? groundAmounts(rawAi.amounts, source).kept : rawAi.amounts,
-        dates: canGround ? groundDates(rawAi.dates, source).kept : rawAi.dates,
+        ...rawAi,
+        date: groundDate(rawAi.date, fullText),
+        amounts: groundAmounts(rawAi.amounts, fullText).kept,
+        dates: groundDates(rawAi.dates, fullText).kept,
         keywords: uniqueStrings(rawAi.keywords),
         entities: {
           organizations: uniqueStrings(rawAi.entities.organizations),
