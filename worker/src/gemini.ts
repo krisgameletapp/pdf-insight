@@ -3,6 +3,9 @@ import type { PageImage } from '../../src/lib/schema';
 
 const API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const REQUEST_TIMEOUT_MS = 25_000;
+const SECOND_PASS_DELAY_MS = 1_500;
+/** Do not start a second pass through the model chain later than this into the request. */
+const SECOND_PASS_DEADLINE_MS = 8_000;
 
 export class AiError extends Error {
   constructor(
@@ -20,6 +23,8 @@ export interface GeminiConfig {
   models: readonly string[];
   /** Index of the model that last answered — later calls in the same request start there. */
   active: number;
+  /** Request start time, used to bound fallback retries. */
+  startedAt: number;
 }
 
 export function createConfig(apiKey: string, modelList: string): GeminiConfig {
@@ -28,7 +33,7 @@ export function createConfig(apiKey: string, modelList: string): GeminiConfig {
     .map((m) => m.trim())
     .filter(Boolean);
   if (models.length === 0) throw new Error('GEMINI_MODELS is empty');
-  return { apiKey, models, active: 0 };
+  return { apiKey, models, active: 0, startedAt: Date.now() };
 }
 
 /** Name of the model that produced the result (for meta.model). */
@@ -119,23 +124,31 @@ async function callWithFallback(
   images: readonly PageImage[],
 ): Promise<unknown> {
   let lastError: unknown;
-  for (let i = config.active; i < config.models.length; i++) {
-    try {
-      const raw = await callGemini(
-        config.apiKey,
-        config.models[i],
-        systemInstruction,
-        userText,
-        responseSchema,
-        images,
-      );
-      config.active = i;
-      return raw;
-    } catch (err) {
-      const switchable =
-        err instanceof AiError && (err.kind === 'quota' || err.kind === 'upstream');
-      if (!switchable) throw err;
-      lastError = err;
+  // Overload spikes on Google's side are short: if every model answers 503/429,
+  // wait briefly and walk the chain once more (only while there is time left).
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass > 0) {
+      if (Date.now() - config.startedAt > SECOND_PASS_DEADLINE_MS) break;
+      await new Promise((r) => setTimeout(r, SECOND_PASS_DELAY_MS));
+    }
+    for (let i = pass === 0 ? config.active : 0; i < config.models.length; i++) {
+      try {
+        const raw = await callGemini(
+          config.apiKey,
+          config.models[i],
+          systemInstruction,
+          userText,
+          responseSchema,
+          images,
+        );
+        config.active = i;
+        return raw;
+      } catch (err) {
+        const switchable =
+          err instanceof AiError && (err.kind === 'quota' || err.kind === 'upstream');
+        if (!switchable) throw err;
+        lastError = err;
+      }
     }
   }
   throw lastError;

@@ -49,7 +49,7 @@ export function UploadZone({ onFile, autoFocus = false }: Props) {
           Wybierz plik z dysku
         </button>
         <p id={hintId} className="dropzone__hint">
-          Tylko PDF z warstwą tekstową, maks. 10&nbsp;MB
+          Tylko pliki PDF, maks. 10&nbsp;MB. Skany (do 4 stron) odczytamy przez OCR
         </p>
         <input
           ref={inputRef}

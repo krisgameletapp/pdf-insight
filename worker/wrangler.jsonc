@@ -8,8 +8,8 @@
   "preview_urls": false,
   "vars": {
     // Tried in order; the next model is used when one is overloaded or out of free quota.
-    // Flash-Lite first: it meets the <30 s target on a 12-page contract; Flash models are slower.
-    "GEMINI_MODELS": "gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash",
+    // Fast Lite models first (9-17 s on a 12-page contract); 3.8-flash was dropped: it often took >25 s.
+    "GEMINI_MODELS": "gemini-3.5-flash-lite,gemini-2.5-flash-lite,gemini-3.6-flash",
     // Production: only the GitHub Pages demo. Local dev overrides this in worker/.dev.vars.
     "ALLOWED_ORIGINS": "https://krisgameletapp.github.io",
   },
